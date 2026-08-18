@@ -3,13 +3,15 @@ export const poseInstructions = {
         'Get into position. Tree pose often starts from mountain pose (or Tadasana), with both feet planted firmly on the ground and your weight adequately distributed so that you are balanced.',
         'Bend one leg at the knee. Choose the leg you are going to fold in first. If your left leg is your standing leg, keep your left foot planted on the ground, and slowly bend in your right leg at the right knee so that the sole of your right foot rests against your left inner thigh (known as the half-lotus position in Bikram yoga). Point the knee of your bent leg outward, away from your body.',
         'Lengthen your body. Clasp your hands together in Anjali Mudra (also called the “prayer position”)',
-        'Hold and repeat. Hold the pose for as long as necessary, making sure to breathe properly. When you’re ready to switch legs, exhale, and return to mountain pose to start again.'
+        'Hold and repeat. Hold the pose for as long as necessary, making sure to breathe properly. When you’re ready to switch legs, exhale, and return to mountain pose to start again.',
+        'Fix your gaze on a single point ahead to help maintain balance and calm your mind throughout the hold.'
         ],
     Cobra: [
         'Lie prone on the floor. Stretch your legs back, tops of the feet on the floor. Spread your hands on the floor under your shoulders. Hug the elbows back into your body.',
         'On an inhalation, begin to straighten the arms to lift the chest off the floor, going only to the height at which you can maintain a connection through your pubis to your legs. Press the tailbone toward the pubis and lift the pubis toward the navel. Narrow the hip points. Firm but don’t harden the buttocks.',
         'Firm the shoulder blades against the back, puffing the side ribs forward. Lift through the top of the sternum but avoid pushing the front ribs forward, which only hardens the lower back. Distribute the backbend evenly throughout the entire spine.',    
         'Hold the pose anywhere from 15 to 30 seconds, breathing easily. Release back to the floor with an exhalation.',
+        'Keep your neck long and relaxed — avoid crunching the back of your neck by gazing slightly forward and down.',
         'Source: Yoga Journal - https://www.yogajournal.com/poses/types/cobra-pose-2/'
     ],
     Dog: [
@@ -18,6 +20,7 @@ export const poseInstructions = {
         'On an exhalation, push your top thighs back and stretch your heels toward the floor. Straighten your knees without locking them.',
         'Firm your outer arms and press the bases of your index fingers actively into the floor. Lift along your inner arms from the wrists to the tops of the shoulders. Firm your shoulder blades against your back, then widen them and draw them toward your tailbone. Keep your head between your upper arms.',
         'Stay in the pose for 10 or more breaths, then bend your knees on an exhalation and lower yourself into Child’s Pose',
+        'Press your chest gently toward your thighs to deepen the stretch in your shoulders and hamstrings.',
         'Source: Yoga Journal - https://www.yogajournal.com/poses/types/downward-facing-dog/'
     
     ],
@@ -25,18 +28,21 @@ export const poseInstructions = {
         'Stand straight and tall with your feet slightly wider than hip­-width apart and your arms at your sides.',
         'Inhale and lift your arms next to your ears, stretching them straight and parallel with wrists and fingers long. Keep your shoulders down and spine neutral.',
         'Exhale as you bend your knees, keeping your thighs and knees parallel. Lean your torso forward to create a right angle with the tops of your thighs. Keep your neck and head in line with your torso and arms. Hold for 30 seconds to 1 minute.',
+        'Shift your weight into your heels and reach your fingertips toward the ceiling to engage your core.',
         'Source: classpass - https://classpass.com/movements/chair-pose'
     ],
     Warrior: [
         'Begin in lunge with your front knee bent, your back leg straight and your back heel lifted. Your hips and chest should be squared to front of the mat. Raise your arms above your head.',
         'Move your hands to your heart, with palms pressed against each other in a prayer position. Lean forward until your back leg extends straight back, even with your hips. Keep your foot flexed and your gaze downward.',
         'Make sure your standing leg is strong and straight, but not locked at knee. Reach your arms forward so your body forms a “T” shape.',
+        'Engage your core and flex your back foot to create one long line from fingertips to heel.',
         'Source classpass - https://classpass.com/movements/warrior-3-pose'
     ],
     Traingle: [
         'Begin standing, then lightly jump your feet apart to a wide position about three to four feet apart. Turn your left foot out and turn to face that direction. Take a slight bend in your left leg and raise your arms out on your sides, forming a “T” shape.',
         'Straighten through your left leg, then hinge and reach your torso over your left leg as your hips jut back. Rotate your left palm so it faces the ceiling, and gaze out over your left arm.',
         'Maintain a long, straight spine as you reach your left hand to the mat, placing it in front of your left foot. If you feel off balance, bring in your back leg closer to shorten your stance. Gaze towards your right arm, which should be extended overhead. Hold and repeat on the other side.',
+        'Keep both legs active — press firmly through the outer edge of your back foot for stability.',
         'Source classpass - https://classpass.com/movements/triangle-pose'
     ],
     Shoulderstand: [
@@ -46,6 +52,7 @@ export const poseInstructions = {
         "Lift up through the balls of your feet. Walk your hands further up the back for more stability. Feel the chest reaching towards the chin to support opening the upper back.",
         "Move your hips toward the front of the room and your feet toward the back of the room to straighten the body. The correct alignment is with the hips over the shoulders and feet over the hips. Ask your teacher or a friend to help you determine if your legs are perpendicular to the floor.",
         "Stay in the pose for up to 10 breaths",
+        'Breathe slowly and steadily — focus on lifting through your legs while keeping your neck and throat relaxed.',
         'Source: verywellfit - https://www.verywellfit.com/shoulderstand-salamba-sarvangasana-3567115'
     ]
     
