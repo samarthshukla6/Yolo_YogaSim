@@ -51,21 +51,17 @@ Each pose includes a reference image, step-by-step instructions, and optional **
 
 ## Tech Stack
 
-| Layer | Technology |
-|-------|------------|
-| **UI framework** | React 18, TypeScript |
-| **Build tool** | Vite 6 (SWC React plugin) |
-| **Styling** | Tailwind CSS 3, tailwindcss-animate |
-| **Components** | shadcn/ui (Radix UI primitives) |
-| **Icons** | Lucide React |
-| **Routing** | React Router DOM 7 |
-| **State / data** | TanStack React Query |
-| **Webcam** | react-webcam |
-| **Pose detection** | [@tensorflow-models/pose-detection](https://www.npmjs.com/package/@tensorflow-models/pose-detection) — MoveNet Thunder (single-pose) |
-| **ML runtime** | TensorFlow.js 4 (WebGL backend) |
-| **Pose classifier** | Custom TensorFlow.js Layers model (hosted on IBM Cloud Object Storage) |
-| **Audio** | Web Audio API (hold confirmation loop) |
-| **Speech** | Web Speech API (instruction narration) |
+| Layer | Version | Technology |
+|-------|---------|------------|
+| **UI** | React **19.2** | TypeScript **5.9**, Vite **6.4** (SWC) |
+| **Styling** | Tailwind **3.4** | shadcn/ui, Radix UI, tailwindcss-animate |
+| **Routing** | RR **7.18** | React Router DOM |
+| **Data fetching** | RQ **5.101** | TanStack React Query |
+| **Webcam** | **7.2** | react-webcam |
+| **Pose detection** | **2.1.3** | `@tensorflow-models/pose-detection` — MoveNet Thunder |
+| **ML runtime** | **4.22** | `@tensorflow/tfjs` + WebGL backend |
+| **Classifier** | TF.js Layers | Custom 8-class softmax model (IBM COS) |
+| **Icons** | **1.31** | Lucide React |
 
 ---
 
@@ -132,34 +128,42 @@ When training starts:
 
 ```
 src/
-├── App.tsx                      # Routes — main app at /
-├── main.tsx                     # React entry point
-├── index.css                    # Tailwind base + global styles
-│
-├── lib/
-│   ├── poseDetection.ts         # MoveNet setup, landmark embedding, classifyPose()
-│   └── utils.ts                 # cn() helper for Tailwind class merging
-│
-├── pages/
-│   ├── Start.tsx                # Main dashboard — camera, AI loop, training UI
-│   ├── PoseTraining.tsx         # Legacy standalone training page
-│   ├── PoseSelection.tsx        # Legacy pose picker
-│   └── Yoga.css                 # Page-level styles
-│
-├── components/
-│   ├── DropDown/
-│   │   └── PoseJourney.jsx      # Pose list with progress, thumbnails, badges
-│   └── ui/                      # shadcn/ui component library
-│
-├── hooks/
-│   └── use-mobile.tsx           # Responsive breakpoint hook (768 px)
-│
-└── utils/
-    ├── data/index.jsx           # Pose instructions, keypoint map, skeleton connections
-    ├── helper/index.jsx         # Canvas draw helpers (drawPoint, drawSegment)
-    ├── pose_images/index.jsx    # Reference image imports per pose
-    └── music/index.jsx          # Hold-confirmation audio asset
+├── features/yoga/                    # Main feature module
+│   ├── YogaSessionPage.tsx           # Page orchestrator (thin)
+│   ├── constants.ts                  # Thresholds, pose list, ML URLs
+│   ├── types.ts                      # PoseName, session types
+│   ├── components/                   # Presentational UI
+│   │   ├── VideoPanel.tsx
+│   │   ├── PoseGuidePanels.tsx
+│   │   ├── SessionChrome.tsx
+│   │   ├── SessionFooter.tsx
+│   │   ├── PoseTransitionModal.tsx
+│   │   └── YogaLayouts.tsx
+│   ├── hooks/                        # Business logic
+│   │   ├── usePoseDetection.ts       # MoveNet loop + skeleton draw
+│   │   ├── useTrainingSession.ts     # Timers, scoring, auto-progress
+│   │   ├── usePoseHoldTimer.ts       # Hold duration tracking
+│   │   └── usePoseSpeech.ts          # Text-to-speech instructions
+│   └── lib/                          # Pure ML / canvas utilities
+│       ├── pose-detection.ts         # MoveNet + classifier
+│       ├── skeleton-renderer.ts      # Canvas overlay drawing
+│       └── scoring.ts                # Training score math
+├── data/                             # Static pose content
+│   ├── keypoints.ts
+│   ├── pose-instructions.ts
+│   └── pose-images.ts
+├── components/ui/                    # shadcn/ui primitives
+├── hooks/use-mobile.tsx
+├── pages/Start.tsx                   # Re-exports YogaSessionPage
+└── App.tsx
 ```
+
+### Design principles
+
+- **Single camera instance** — desktop/mobile layouts are mutually exclusive so webcam refs stay valid
+- **Hooks own side effects** — detection loop, timers, and audio live in hooks, not components
+- **Pure render helpers** — skeleton drawing and scoring are testable pure functions
+- **Typed pose domain** — `PoseName` union type across classifier, UI, and constants
 
 ---
 
@@ -217,8 +221,8 @@ npm run preview  # Serve the production build locally
 | Command | Description |
 |---------|-------------|
 | `npm run dev` | Start Vite dev server on port **8080** |
-| `npm run build` | Type-check and build for production |
-| `npm run build:dev` | Production build in development mode |
+| `npm run build` | Production build |
+| `npm run typecheck` | TypeScript check without emit |
 | `npm run preview` | Preview the production build |
 | `npm run lint` | Run ESLint |
 
