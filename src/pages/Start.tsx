@@ -48,13 +48,16 @@ function Yoga() {
   const [poseTime, setPoseTime] = useState(0);
   const [bestPerform, setBestPerform] = useState(0);
   const [currentPose, setCurrentPose] = useState("Tree");
-  const [isStartPose, setIsStartPose] = useState(false);
-  const [countdown, setCountdown] = useState(60);
+  const [modelsReady, setModelsReady] = useState(false);
+  const [countdown, setCountdown] = useState(10);
   const [score, setScore] = useState(0);
   const [isTraining, setIsTraining] = useState(false);
   const [samples, setSamples] = useState(0);
   const [currentConfidence, setCurrentConfidence] = useState(0);
   const [predictedIQ, setPredictedIQ] = useState(null);
+
+  const currentPoseRef = useRef(currentPose);
+  const countdownRef = useRef(countdown);
 
   // New state variables for transitions
   const [autoProgress, setAutoProgress] = useState(true);
@@ -86,6 +89,15 @@ function Yoga() {
   };
 
   useEffect(() => {
+    currentPoseRef.current = currentPose;
+  }, [currentPose]);
+
+  useEffect(() => {
+    countdownRef.current = countdown;
+  }, [countdown]);
+
+  useEffect(() => {
+    runMovenet();
     return () => window.speechSynthesis.cancel();
   }, []);
 
@@ -170,6 +182,7 @@ function Yoga() {
 
       setShowSequenceProgress(true);
       setCompletedPoses([]);
+      setModelsReady(true);
     } catch (error) {
       console.error("Error initializing models:", error);
     }
@@ -232,7 +245,7 @@ function Yoga() {
         const confidence = await classifyPose(
           poseClassifier,
           input,
-          currentPose
+          currentPoseRef.current
         );
 
         currentConfidenceValue = confidence;
@@ -256,11 +269,11 @@ function Yoga() {
         ctx.font = "bold 24px Arial";
         ctx.fillStyle = "rgb(30,30,30)";
         const canvasWidth = canvasRef.current.width;
-        ctx.fillText(`Pose: ${currentPose}`, canvasWidth - 200, 50);
+        ctx.fillText(`Pose: ${currentPoseRef.current}`, canvasWidth - 200, 50);
         ctx.fillText(`Confidence: ${Math.round(confidence)}%`, 50, 50);
 
         if (isCurrentlyTraining) {
-          ctx.fillText(`Training: ${countdown}s`, canvasWidth - 200, 90);
+          ctx.fillText(`Training: ${countdownRef.current}s`, canvasWidth - 200, 90);
           ctx.fillText(`Samples: ${confidenceValues.length}`, 50, 90);
         }
 
@@ -416,43 +429,47 @@ function Yoga() {
     }, 1000);
   };
 
-  const stopPose = () => {
-    // Clear any pending auto-progress timeouts
+  const resetSession = () => {
     if (nextPoseTimeout) {
       clearTimeout(nextPoseTimeout);
       nextPoseTimeout = null;
     }
-
     setIsAutoProgressPending(false);
-    setIsStartPose(false);
-    cleanupAllIntervals();
     isCurrentlyTraining = false;
-    setShowSequenceProgress(false);
+    setIsTraining(false);
+    setCompletedPoses([]);
+    setScore(0);
+    setSamples(0);
+    setPredictedIQ(null);
+    setCountdown(10);
+    setCurrentPose("Tree");
   };
 
-  const startYoga = () => {
-    setIsStartPose(true);
-    runMovenet();
-  };
+  const instructionSteps =
+    poseInstructions[currentPose]?.filter((step) => !step.startsWith("Source")) ??
+    [];
 
-  if (isStartPose) {
-    return (
-      <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
-        <header className="shrink-0 flex items-center justify-between px-4 py-2 border-b border-gray-200 bg-white">
-          <div>
-            <h1 className="text-lg font-bold text-gray-900">
-              Training: {currentPose}
-            </h1>
-            <p className="text-xs text-gray-500">
-              Skeleton turns green when your pose is correct
-            </p>
-          </div>
+  return (
+    <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
+      <header className="shrink-0 flex items-center justify-between px-4 py-2 border-b border-gray-200 bg-white gap-4">
+        <div className="min-w-0">
+          <h1 className="text-base font-bold text-gray-900 truncate">
+            Yoga Pose AI Trainer
+          </h1>
+          <p className="text-[11px] text-gray-500 truncate">
+            {modelsReady
+              ? "Select a pose, follow the steps, match the reference — skeleton turns green when correct"
+              : "Loading AI models..."}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
           {showSequenceProgress && (
-            <div className="flex items-center gap-1.5">
+            <div className="hidden sm:flex items-center gap-1">
               {poseList.map((pose) => (
                 <div
                   key={pose}
-                  className={`w-2.5 h-2.5 rounded-full ${
+                  className={`w-2 h-2 rounded-full ${
                     pose === currentPose
                       ? "bg-blue-500"
                       : completedPoses.includes(pose)
@@ -462,305 +479,236 @@ function Yoga() {
                   title={pose}
                 />
               ))}
-              <span className="text-xs text-gray-500 ml-1">
-                {poseList.indexOf(currentPose) + 1}/{poseList.length}
-              </span>
             </div>
           )}
-        </header>
-
-        <div className="flex-1 grid grid-cols-12 gap-3 p-3 min-h-0">
-          <div className="col-span-3 flex flex-col gap-2 min-h-0">
-            <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm">
-              <h3 className="text-xs font-semibold text-gray-500 uppercase mb-2">
-                Performance
-              </h3>
-              <div className="text-sm text-gray-700 space-y-1">
-                <div className="flex justify-between">
-                  <span>Pose Time</span>
-                  <span className="font-semibold">{poseTime.toFixed(1)}s</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Best Time</span>
-                  <span className="font-semibold">{bestPerform.toFixed(1)}s</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Confidence</span>
-                  <span className="font-semibold">{currentConfidence}%</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm flex-1 min-h-0 flex flex-col">
-              <h3 className="text-xs font-semibold text-gray-500 uppercase mb-2">
-                Reference
-              </h3>
-              <div className="flex-1 flex items-center justify-center bg-gray-100 rounded-md min-h-0">
-                <img
-                  src={poseImages[currentPose]}
-                  alt={currentPose}
-                  className="max-h-full max-w-full object-contain p-2"
-                />
-              </div>
-            </div>
-
-            <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm">
-              <h3 className="text-xs font-semibold text-gray-500 uppercase mb-2">
-                {isTraining ? "Training" : "Results"}
-              </h3>
-              {isTraining ? (
-                <div className="text-sm text-gray-700 space-y-1">
-                  <div className="flex justify-between">
-                    <span>Time Left</span>
-                    <span className="font-semibold">{countdown}s</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Samples</span>
-                    <span className="font-semibold">{samples}</span>
-                  </div>
-                  <div className="h-1.5 bg-gray-200 rounded-full mt-1 overflow-hidden">
-                    <div
-                      className="h-full bg-blue-500 transition-all"
-                      style={{ width: `${((10 - countdown) / 10) * 100}%` }}
-                    />
-                  </div>
-                </div>
-              ) : countdown === 0 ? (
-                <div className="text-sm text-gray-700 space-y-1">
-                  <div className="flex justify-between">
-                    <span>Score</span>
-                    <span className="font-semibold">{score}/10</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>IQ Range</span>
-                    <span className="font-semibold text-xs">{predictedIQ}</span>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-gray-500 italic">
-                  Start training to measure your score
-                </p>
-              )}
-              <label className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100">
-                <span className="text-xs text-gray-600">Auto-progress</span>
-                <input
-                  type="checkbox"
-                  checked={autoProgress}
-                  onChange={() => {
-                    setAutoProgress(!autoProgress);
-                    if (autoProgress && nextPoseTimeout) {
-                      clearTimeout(nextPoseTimeout);
-                      nextPoseTimeout = null;
-                      setIsAutoProgressPending(false);
-                    }
-                  }}
-                  className="accent-blue-500"
-                />
-              </label>
-            </div>
+          <div className="text-right text-xs">
+            <div className="font-semibold text-gray-900">{currentConfidence}%</div>
+            <div className="text-gray-500">confidence</div>
           </div>
-
-          <div className="col-span-9 flex flex-col min-h-0">
-            <div className="relative flex-1 bg-gray-100 rounded-lg overflow-hidden border border-gray-200 min-h-0">
-              <Webcam
-                width="100%"
-                height="100%"
-                id="webcam"
-                ref={webcamRef}
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                }}
-                mirrored={true}
-              />
-              <canvas
-                ref={canvasRef}
-                id="my-canvas"
-                width="640"
-                height="480"
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  zIndex: 1,
-                }}
-              />
-
-              {isTraining && (
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-sm font-medium px-3 py-1.5 rounded-full z-10">
-                  Training: {countdown}s
-                </div>
-              )}
-              {!isTraining && isAutoProgressPending && (
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-green-600 text-white text-sm font-medium px-3 py-1.5 rounded-full z-10">
-                  Next pose in 3s...
-                </div>
-              )}
-
-              {completedPoses.length === poseList.length && (
-                <div className="absolute inset-0 bg-white/90 flex items-center justify-center z-20">
-                  <div className="text-center">
-                    <h2 className="text-xl font-bold text-gray-900 mb-2">
-                      Session Complete!
-                    </h2>
-                    <Button onClick={stopPose}>Finish</Button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="shrink-0 flex justify-center gap-2 mt-3">
-              <Button variant="outline" onClick={stopPose} className="text-sm">
-                Back
-              </Button>
-              <Button
-                onClick={startTraining}
-                disabled={isTraining}
-                className="text-sm bg-blue-600 hover:bg-blue-700"
-              >
-                {isTraining ? "Training..." : "Start Training"}
-              </Button>
-              {!isTraining && countdown === 0 && (
-                <Button
-                  onClick={moveToNextPose}
-                  className="text-sm bg-green-600 hover:bg-green-700"
-                >
-                  {isAutoProgressPending ? "Skip Wait" : "Next Pose"}
-                </Button>
-              )}
-            </div>
+          <div className="text-right text-xs">
+            <div className="font-semibold text-gray-900">{poseTime.toFixed(1)}s</div>
+            <div className="text-gray-500">hold time</div>
           </div>
         </div>
-
-        {showPoseTransition && (
-          <div className="fixed inset-0 flex items-center justify-center z-50 bg-white/90">
-            <div className="bg-white border border-gray-200 p-6 rounded-xl shadow-lg text-center max-w-xs">
-              <h2 className="text-lg font-bold text-gray-900 mb-3">
-                Next: {nextPoseName}
-              </h2>
-              <img
-                src={poseImages[nextPoseName]}
-                alt={nextPoseName}
-                className="h-24 mx-auto object-contain mb-3"
-              />
-              <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 font-bold text-xl flex items-center justify-center mx-auto">
-                {transitionCountdown}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  const instructionSteps =
-    poseInstructions[currentPose]?.filter((step) => !step.startsWith("Source")) ??
-    [];
-
-  return (
-    <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
-      <header className="shrink-0 px-5 py-3 border-b border-gray-200 bg-white">
-        <h1 className="text-xl font-bold text-gray-900">Yoga Pose AI Trainer</h1>
-        <p className="text-sm text-gray-500 mt-0.5">
-          Real-time pose feedback — select a pose, read the steps, then start with
-          your camera
-        </p>
       </header>
 
-      <div className="flex-1 grid grid-cols-12 gap-4 p-4 min-h-0">
-        <div className="col-span-3 flex flex-col min-h-0">
-          <h2 className="text-xs font-semibold text-gray-500 uppercase mb-2">
-            Choose Pose
+      <div className="flex-1 grid grid-cols-12 gap-3 p-3 min-h-0">
+        {/* Left: full pose list */}
+        <div className="col-span-2 flex flex-col min-h-0">
+          <h2 className="text-[10px] font-semibold text-gray-500 uppercase mb-1.5 shrink-0">
+            All Poses
           </h2>
           <DropDown
             poseList={poseList}
             currentPose={currentPose}
             setCurrentPose={setCurrentPose}
+            completedPoses={completedPoses}
           />
-
-          <div className="mt-4 space-y-2">
-            <div className="flex items-start gap-2 text-xs text-gray-600">
-              <Camera className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-500" />
-              <span>Allow camera access when prompted</span>
-            </div>
-            <div className="flex items-start gap-2 text-xs text-gray-600">
-              <Target className="w-3.5 h-3.5 mt-0.5 shrink-0 text-green-500" />
-              <span>Skeleton turns green when pose is correct</span>
-            </div>
-            <div className="flex items-start gap-2 text-xs text-gray-600">
-              <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" />
-              <span>Training mode scores your form over 10 seconds</span>
-            </div>
-          </div>
         </div>
 
-        <div className="col-span-4 flex flex-col min-h-0">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-xs font-semibold text-gray-500 uppercase">
-              {currentPose} Preview
+        {/* Center: reference + instructions */}
+        <div className="col-span-3 flex flex-col gap-2 min-h-0">
+          <div className="shrink-0 bg-white rounded-lg border border-gray-200 p-2">
+            <div className="flex items-center justify-between mb-1">
+              <h2 className="text-[10px] font-semibold text-gray-500 uppercase">
+                {currentPose} Reference
+              </h2>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-6 text-[10px] px-2"
+                onClick={isSpeaking ? stopSpeech : speakInstructions}
+              >
+                {isSpeaking ? (
+                  <>
+                    <VolumeOff className="w-3 h-3 mr-0.5" /> Stop
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-3 h-3 mr-0.5" /> Listen
+                  </>
+                )}
+              </Button>
+            </div>
+            <div className="h-28 flex items-center justify-center bg-gray-100 rounded-md">
+              <img
+                src={poseImages[currentPose]}
+                alt={currentPose}
+                className="max-h-full max-w-full object-contain p-1"
+              />
+            </div>
+          </div>
+
+          <div className="flex-1 flex flex-col min-h-0 bg-white rounded-lg border border-gray-200 p-2">
+            <h2 className="text-[10px] font-semibold text-gray-500 uppercase mb-1 shrink-0">
+              How to do {currentPose}
             </h2>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs"
-              onClick={isSpeaking ? stopSpeech : speakInstructions}
-            >
-              {isSpeaking ? (
-                <>
-                  <VolumeOff className="w-3 h-3 mr-1" /> Stop
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-3 h-3 mr-1" /> Listen
-                </>
-              )}
-            </Button>
-          </div>
-          <div className="flex-1 bg-white rounded-lg border border-gray-200 flex items-center justify-center min-h-0">
-            <img
-              src={poseImages[currentPose]}
-              alt={currentPose}
-              className="max-h-full max-w-full object-contain p-4"
-            />
-          </div>
-        </div>
-
-        <div className="col-span-5 flex flex-col min-h-0">
-          <h2 className="text-xs font-semibold text-gray-500 uppercase mb-2">
-            How to do {currentPose}
-          </h2>
-          <div className="flex-1 bg-white rounded-lg border border-gray-200 p-3 min-h-0 overflow-y-auto">
-            <ol className="space-y-1.5">
+            <ol className="flex-1 overflow-y-auto space-y-1 min-h-0">
               {instructionSteps.map((step, index) => (
-                <li key={index} className="flex gap-2 text-xs text-gray-700">
-                  <span className="shrink-0 w-5 h-5 rounded-full bg-blue-100 text-blue-700 text-xs font-semibold flex items-center justify-center">
+                <li key={index} className="flex gap-1.5 text-[11px] text-gray-700 leading-snug">
+                  <span className="shrink-0 w-4 h-4 rounded-full bg-blue-100 text-blue-700 text-[10px] font-semibold flex items-center justify-center">
                     {index + 1}
                   </span>
-                  <span className="leading-snug">{step}</span>
+                  <span>{step}</span>
                 </li>
               ))}
             </ol>
           </div>
+
+          <div className="shrink-0 space-y-1">
+            {tutorials.slice(0, 2).map((tip, i) => (
+              <div key={i} className="flex items-start gap-1.5 text-[10px] text-gray-500">
+                <Sparkles className="w-3 h-3 shrink-0 text-amber-500 mt-0.5" />
+                <span>{tip}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right: live webcam */}
+        <div className="col-span-7 flex flex-col min-h-0">
+          <div className="relative flex-1 bg-gray-900 rounded-lg overflow-hidden border border-gray-200 min-h-0">
+            <Webcam
+              width="100%"
+              height="100%"
+              id="webcam"
+              ref={webcamRef}
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+              }}
+              mirrored={true}
+            />
+            <canvas
+              ref={canvasRef}
+              id="my-canvas"
+              width="640"
+              height="480"
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                zIndex: 1,
+              }}
+            />
+
+            <div className="absolute top-2 left-2 bg-black/60 text-white text-xs font-medium px-2 py-1 rounded z-10">
+              {currentPose}
+            </div>
+            <div className="absolute top-2 right-2 bg-black/60 text-white text-xs font-medium px-2 py-1 rounded z-10">
+              {currentConfidence}%
+            </div>
+
+            {!modelsReady && (
+              <div className="absolute inset-0 bg-gray-900/80 flex items-center justify-center z-10">
+                <p className="text-white text-sm">Loading pose detection...</p>
+              </div>
+            )}
+
+            {isTraining && (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-xs font-medium px-3 py-1 rounded-full z-10">
+                Training: {countdown}s
+              </div>
+            )}
+            {!isTraining && isAutoProgressPending && (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-green-600 text-white text-xs font-medium px-3 py-1 rounded-full z-10">
+                Next pose in 3s...
+              </div>
+            )}
+
+            {completedPoses.length === poseList.length && (
+              <div className="absolute inset-0 bg-white/90 flex items-center justify-center z-20">
+                <div className="text-center">
+                  <h2 className="text-lg font-bold text-gray-900 mb-2">
+                    All poses complete!
+                  </h2>
+                  <Button size="sm" onClick={resetSession}>
+                    Start Over
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      <footer className="shrink-0 px-5 py-3 border-t border-gray-200 bg-white flex items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500 flex-1">
-          {tutorials.slice(0, 3).map((tip, i) => (
-            <span key={i}>{tip}</span>
-          ))}
+      <footer className="shrink-0 px-4 py-2 border-t border-gray-200 bg-white flex items-center justify-between gap-3">
+        <div className="flex items-center gap-4 text-xs text-gray-600">
+          <div className="flex items-center gap-1">
+            <Camera className="w-3.5 h-3.5 text-blue-500" />
+            <span>Allow camera access</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <Target className="w-3.5 h-3.5 text-green-500" />
+            <span>Green skeleton = correct</span>
+          </div>
+          {isTraining ? (
+            <span className="text-blue-600 font-medium">Samples: {samples}</span>
+          ) : countdown === 0 && score > 0 ? (
+            <span className="font-medium">
+              Score: {score}/10 · {predictedIQ}
+            </span>
+          ) : null}
         </div>
-        <Button
-          onClick={startYoga}
-          className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white px-8"
-        >
-          Start Pose
-        </Button>
+
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs text-gray-600 mr-2">
+            <input
+              type="checkbox"
+              checked={autoProgress}
+              onChange={() => {
+                setAutoProgress(!autoProgress);
+                if (autoProgress && nextPoseTimeout) {
+                  clearTimeout(nextPoseTimeout);
+                  nextPoseTimeout = null;
+                  setIsAutoProgressPending(false);
+                }
+              }}
+              className="accent-blue-500"
+            />
+            Auto-next
+          </label>
+          <Button
+            size="sm"
+            onClick={startTraining}
+            disabled={isTraining || !modelsReady}
+            className="bg-blue-600 hover:bg-blue-700 text-xs"
+          >
+            {isTraining ? "Training..." : "Start Training"}
+          </Button>
+          {!isTraining && countdown === 0 && (
+            <Button
+              size="sm"
+              onClick={moveToNextPose}
+              className="bg-green-600 hover:bg-green-700 text-xs"
+            >
+              {isAutoProgressPending ? "Skip Wait" : "Next Pose"}
+            </Button>
+          )}
+        </div>
       </footer>
+
+      {showPoseTransition && (
+        <div className="fixed inset-0 flex items-center justify-center z-50 bg-white/90">
+          <div className="bg-white border border-gray-200 p-5 rounded-xl shadow-lg text-center max-w-xs">
+            <h2 className="text-base font-bold text-gray-900 mb-2">
+              Next: {nextPoseName}
+            </h2>
+            <img
+              src={poseImages[nextPoseName]}
+              alt={nextPoseName}
+              className="h-20 mx-auto object-contain mb-2"
+            />
+            <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 font-bold text-lg flex items-center justify-center mx-auto">
+              {transitionCountdown}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
