@@ -21,30 +21,13 @@ let backendInitialized = false;
 
 export async function initTensorFlowBackend(): Promise<void> {
   if (backendInitialized) return;
-
   await tf.ready();
-
-  try {
-    await import("@tensorflow/tfjs-backend-webgpu");
-    const webgpuReady = await tf.setBackend("webgpu");
-    if (!webgpuReady) {
-      await tf.setBackend("webgl");
-    }
-  } catch {
-    await tf.setBackend("webgl");
-  }
-
-  // Prefer WebGL for consistent pose inference across browsers
-  if (tf.getBackend() === "webgpu") {
-    await tf.setBackend("webgl");
-  }
-
+  await tf.setBackend("webgl");
   backendInitialized = true;
 }
 
 export async function createPoseDetector(): Promise<poseDetection.PoseDetector> {
   await initTensorFlowBackend();
-
   return poseDetection.createDetector(poseDetection.SupportedModels.MoveNet, {
     modelType: poseDetection.movenet.modelType.SINGLEPOSE_THUNDER,
     enableSmoothing: true,
@@ -66,10 +49,7 @@ function getCenterPoint(
   return tf.add(tf.mul(left, 0.5), tf.mul(right, 0.5));
 }
 
-function getPoseSize(
-  landmarks: tf.Tensor,
-  torsoSizeMultiplier = 2.5
-): tf.Tensor {
+function getPoseSize(landmarks: tf.Tensor, torsoSizeMultiplier = 2.5): tf.Tensor {
   const hipsCenter = getCenterPoint(landmarks, POINTS.LEFT_HIP, POINTS.RIGHT_HIP);
   const shouldersCenter = getCenterPoint(
     landmarks,
@@ -84,13 +64,7 @@ function getPoseSize(
   const d = tf.gather(tf.sub(landmarks, poseCenter), 0, 0);
   const maxDist = tf.max(tf.norm(d, "euclidean", 0));
 
-  const poseSize = tf.maximum(
-    tf.mul(torsoSize, torsoSizeMultiplier),
-    maxDist
-  );
-
-  tf.dispose([hipsCenter, shouldersCenter, torsoSize, poseCenter, d, maxDist]);
-  return poseSize;
+  return tf.maximum(tf.mul(torsoSize, torsoSizeMultiplier), maxDist);
 }
 
 function normalizePoseLandmarks(landmarks: tf.Tensor): tf.Tensor {
@@ -101,46 +75,35 @@ function normalizePoseLandmarks(landmarks: tf.Tensor): tf.Tensor {
 
   const poseSize = getPoseSize(landmarks);
   landmarks = tf.div(landmarks, poseSize);
-
-  tf.dispose([poseCenter, poseSize]);
   return landmarks;
 }
 
-export function landmarksToEmbedding(
-  landmarks: number[][]
-): tf.Tensor {
-  const tensor = tf.tensor(landmarks, [1, 17, 2]);
-  const normalized = normalizePoseLandmarks(tensor);
-  const embedding = tf.reshape(normalized, [1, 34]);
-
-  tf.dispose([tensor, normalized]);
-  return embedding;
+/** Match original landmarks_to_embedding — no tensor dispose before predict */
+export function landmarksToEmbedding(landmarks: number[][]): tf.Tensor {
+  const normalized = normalizePoseLandmarks(tf.expandDims(landmarks, 0));
+  return tf.reshape(normalized, [1, 34]);
 }
 
+/** Model output layer already uses softmax — read class probability directly */
 export async function classifyPose(
   classifier: tf.LayersModel,
   landmarks: number[][],
   poseName: string
-): Promise<{ confidence: number; detected: boolean }> {
+): Promise<number> {
   const input = landmarksToEmbedding(landmarks);
   const prediction = classifier.predict(input) as tf.Tensor;
-  const data = await prediction.data();
+  const data = (await prediction.array()) as number[][];
   const classIndex = POSE_CLASS_NO[poseName];
-  const raw = classIndex !== undefined ? data[classIndex] : 0;
+  const raw = classIndex !== undefined ? data[0]?.[classIndex] : 0;
   const confidence = Number.isFinite(raw) ? raw * 100 : 0;
-
   tf.dispose([input, prediction]);
-  return { confidence, detected: confidence > 0 };
+  return confidence;
 }
 
 export async function disposePoseModels(
   detector: poseDetection.PoseDetector | null,
   classifier: tf.LayersModel | null
 ): Promise<void> {
-  if (detector) {
-    detector.dispose();
-  }
-  if (classifier) {
-    classifier.dispose();
-  }
+  detector?.dispose();
+  classifier?.dispose();
 }

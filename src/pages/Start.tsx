@@ -255,13 +255,21 @@ function Yoga() {
         return;
       }
 
+      if (!poses.length || !poses[0]?.keypoints?.length) {
+        skeletonColor = "rgba(255,255,255,0.5)";
+        setPersonDetected(false);
+        setCurrentConfidence(0);
+        isDetecting = false;
+        return;
+      }
+
       setPersonDetected(true);
       const keypoints = poses[0].keypoints;
-      let notDetected = 0;
 
-      // Raw landmarks for classifier (video space, not mirrored)
+      // Classifier input: all 17 keypoints in MoveNet order (matches original)
       const classifierInput = keypoints.map((kp) => [kp.x, kp.y]);
 
+      let notDetected = 0;
       keypoints.forEach((keypoint) => {
         if (keypoint.score > 0.3) {
           if (
@@ -302,14 +310,8 @@ function Yoga() {
         }
       });
 
-      if (notDetected > 4) {
-        skeletonColor = "rgba(255,255,255,0.7)";
-        setCurrentConfidence(0);
-        isDetecting = false;
-        return;
-      }
-
-      const { confidence } = await classifyPose(
+      // Always classify when a pose is detected (don't gate on notDetected count)
+      const confidence = await classifyPose(
         poseClassifier,
         classifierInput,
         currentPoseRef.current
@@ -317,6 +319,10 @@ function Yoga() {
 
       currentConfidenceValue = confidence;
       setCurrentConfidence(Math.round(confidence));
+
+      if (notDetected > 4) {
+        skeletonColor = "rgba(255,255,255,0.7)";
+      }
 
       const isCorrect = confidence > 80;
 
@@ -347,15 +353,9 @@ function Yoga() {
     confidenceValues = [];
 
     samplingInterval = setInterval(() => {
-      if (isCurrentlyTraining && currentConfidenceValue > 0) {
+      if (isCurrentlyTraining) {
         confidenceValues.push(currentConfidenceValue);
         setSamples(confidenceValues.length);
-        console.log(
-          "Added confidence:",
-          currentConfidenceValue,
-          "Total samples:",
-          confidenceValues.length
-        );
       }
     }, 100);
   };
@@ -677,8 +677,13 @@ function Yoga() {
             )}
 
             {isTraining && (
-              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-blue-600/90 backdrop-blur text-white text-sm font-medium px-4 py-1.5 rounded-full z-10">
-                Training · {countdown}s left
+              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-3">
+                <div className="bg-blue-600/90 backdrop-blur text-white text-sm font-medium px-4 py-1.5 rounded-full">
+                  Training · {countdown}s left
+                </div>
+                <div className="bg-black/60 backdrop-blur text-white text-sm font-medium px-3 py-1.5 rounded-full">
+                  {currentConfidence}% · {samples} samples
+                </div>
               </div>
             )}
             {!isTraining && isAutoProgressPending && (
