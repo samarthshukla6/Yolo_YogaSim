@@ -10,14 +10,15 @@ import { count } from "../utils/music";
 import "./Yoga.css";
 import DropDown from "../components/DropDown/DropDown";
 import { poseImages } from "../utils/pose_images";
-import { poseInstructions, tutorials } from "../utils/data";
+import { poseInstructions } from "../utils/data";
 import { POINTS, keypointConnections } from "../utils/data";
-import { drawPoint, drawSegment } from "../utils/helper";
+import { drawPoint, drawSegment, toCanvasCoords } from "../utils/helper";
 import { Button } from "@/components/ui/button";
-import { Volume2, VolumeOff, Camera, Sparkles, Target } from "lucide-react";
+import { Volume2, VolumeOff, Target } from "lucide-react";
 
-// Change skeleton color to be visible on white background
-let skeletonColor = "rgb(30,30,30)";
+// Skeleton colors for video overlay
+let skeletonColor = "rgba(255,255,255,0.9)";
+let skeletonCorrectColor = "rgb(34,197,94)";
 let poseList = [
   "Tree",
   "Chair",
@@ -29,6 +30,8 @@ let poseList = [
 ];
 
 let interval;
+let animationFrameId;
+let isDetecting = false;
 let trainingInterval;
 let samplingInterval;
 let confidenceValues = [];
@@ -68,6 +71,9 @@ function Yoga() {
   const [completedPoses, setCompletedPoses] = useState([]);
   const [isAutoProgressPending, setIsAutoProgressPending] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [personDetected, setPersonDetected] = useState(false);
+
+  const countAudioRef = useRef(null);
 
   const speakInstructions = () => {
     const steps = poseInstructions[currentPose]?.filter(
@@ -159,9 +165,28 @@ function Yoga() {
 
   function cleanupAllIntervals() {
     if (interval) clearInterval(interval);
+    if (animationFrameId) cancelAnimationFrame(animationFrameId);
     if (trainingInterval) clearInterval(trainingInterval);
     if (samplingInterval) clearInterval(samplingInterval);
+    if (countAudioRef.current) {
+      countAudioRef.current.pause();
+      countAudioRef.current = null;
+    }
   }
+
+  const syncCanvasSize = () => {
+    const video = webcamRef.current?.video;
+    const canvas = canvasRef.current;
+    if (!video?.videoWidth || !canvas) return;
+
+    if (
+      canvas.width !== video.videoWidth ||
+      canvas.height !== video.videoHeight
+    ) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+    }
+  };
 
   const runMovenet = async () => {
     try {
@@ -171,14 +196,19 @@ function Yoga() {
       detectorRef.current = detector;
       classifierRef.current = poseClassifier;
 
-      const countAudio = new Audio(count);
-      countAudio.loop = true;
+      countAudioRef.current = new Audio(count);
+      countAudioRef.current.loop = true;
 
       if (interval) clearInterval(interval);
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
 
-      interval = setInterval(() => {
-        detectPose(detector, poseClassifier, countAudio);
-      }, 100);
+      const loop = () => {
+        if (!isDetecting) {
+          detectPose(detector, poseClassifier, countAudioRef.current);
+        }
+        animationFrameId = requestAnimationFrame(loop);
+      };
+      animationFrameId = requestAnimationFrame(loop);
 
       setShowSequenceProgress(true);
       setCompletedPoses([]);
@@ -189,98 +219,127 @@ function Yoga() {
   };
 
   const detectPose = async (detector, poseClassifier, countAudio) => {
+    if (isDetecting) return;
     if (
-      typeof webcamRef.current !== "undefined" &&
-      webcamRef.current !== null &&
-      webcamRef.current.video.readyState === 4
+      !webcamRef.current?.video ||
+      webcamRef.current.video.readyState !== 4 ||
+      !canvasRef.current
     ) {
-      try {
-        let notDetected = 0;
-        const video = webcamRef.current.video;
-        const pose = await detector.estimatePoses(video);
-        const ctx = canvasRef.current.getContext("2d");
+      return;
+    }
 
-        ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+    isDetecting = true;
 
-        ctx.save();
-        ctx.scale(-1, 1);
-        ctx.translate(-canvasRef.current.width, 0);
+    try {
+      const video = webcamRef.current.video;
+      syncCanvasSize();
 
-        const keypoints = pose[0].keypoints;
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext("2d");
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const cw = canvas.width;
+      const ch = canvas.height;
 
-        let input = keypoints.map((keypoint) => {
-          if (keypoint.score > 0.4) {
-            if (
-              !(keypoint.name === "left_eye" || keypoint.name === "right_eye")
-            ) {
-              drawPoint(ctx, keypoint.x, keypoint.y, 8, "rgb(30,30,30)");
-              let connections = keypointConnections[keypoint.name];
-              try {
-                connections.forEach((connection) => {
-                  let conName = connection.toUpperCase();
-                  drawSegment(
-                    ctx,
-                    [keypoint.x, keypoint.y],
-                    [
-                      keypoints[POINTS[conName]].x,
-                      keypoints[POINTS[conName]].y,
-                    ],
-                    skeletonColor
+      ctx.clearRect(0, 0, cw, ch);
+
+      const poses = await detector.estimatePoses(video, {
+        flipHorizontal: false,
+      });
+
+      if (!poses.length || !poses[0]?.keypoints?.length) {
+        skeletonColor = "rgba(255,255,255,0.5)";
+        setPersonDetected(false);
+        setCurrentConfidence(0);
+        isDetecting = false;
+        return;
+      }
+
+      setPersonDetected(true);
+      const keypoints = poses[0].keypoints;
+      let notDetected = 0;
+
+      // Raw landmarks for classifier (video space, not mirrored)
+      const classifierInput = keypoints.map((kp) => [kp.x, kp.y]);
+
+      keypoints.forEach((keypoint) => {
+        if (keypoint.score > 0.3) {
+          if (
+            keypoint.name !== "left_eye" &&
+            keypoint.name !== "right_eye"
+          ) {
+            const { x, y } = toCanvasCoords(
+              keypoint.x,
+              keypoint.y,
+              vw,
+              vh,
+              cw,
+              ch
+            );
+            drawPoint(ctx, x, y, 6, skeletonColor);
+
+            const connections = keypointConnections[keypoint.name];
+            if (connections) {
+              connections.forEach((connection) => {
+                const idx = POINTS[connection.toUpperCase()];
+                const target = keypoints[idx];
+                if (target && target.score > 0.3) {
+                  const targetCoords = toCanvasCoords(
+                    target.x,
+                    target.y,
+                    vw,
+                    vh,
+                    cw,
+                    ch
                   );
-                });
-              } catch (err) {}
+                  drawSegment(ctx, [x, y], [targetCoords.x, targetCoords.y], skeletonColor);
+                }
+              });
             }
-          } else {
-            notDetected += 1;
           }
-          return [keypoint.x, keypoint.y];
-        });
-
-        if (notDetected > 4) {
-          skeletonColor = "rgb(30,30,30)";
-          ctx.restore();
-          return;
-        }
-
-        const confidence = await classifyPose(
-          poseClassifier,
-          input,
-          currentPoseRef.current
-        );
-
-        currentConfidenceValue = confidence;
-        setCurrentConfidence(Math.round(confidence));
-
-        if (confidence > 97) {
-          if (!flag) {
-            countAudio.play();
-            setStartingTime(new Date(Date()).getTime());
-            flag = true;
-          }
-          setCurrentTime(new Date(Date()).getTime());
-          skeletonColor = "rgb(0,255,0)";
         } else {
-          flag = false;
-          skeletonColor = "rgb(30,30,30)";
+          notDetected += 1;
+        }
+      });
+
+      if (notDetected > 4) {
+        skeletonColor = "rgba(255,255,255,0.7)";
+        setCurrentConfidence(0);
+        isDetecting = false;
+        return;
+      }
+
+      const { confidence } = await classifyPose(
+        poseClassifier,
+        classifierInput,
+        currentPoseRef.current
+      );
+
+      currentConfidenceValue = confidence;
+      setCurrentConfidence(Math.round(confidence));
+
+      const isCorrect = confidence > 80;
+
+      if (isCorrect) {
+        skeletonColor = skeletonCorrectColor;
+        if (!flag) {
+          countAudio?.play().catch(() => {});
+          setStartingTime(new Date().getTime());
+          flag = true;
+        }
+        setCurrentTime(new Date().getTime());
+      } else {
+        skeletonColor = "rgba(255,255,255,0.9)";
+        flag = false;
+        if (countAudio) {
           countAudio.pause();
           countAudio.currentTime = 0;
         }
-
-        ctx.font = "bold 24px Arial";
-        ctx.fillStyle = "rgb(30,30,30)";
-        const canvasWidth = canvasRef.current.width;
-        ctx.fillText(`Pose: ${currentPoseRef.current}`, canvasWidth - 200, 50);
-        ctx.fillText(`Confidence: ${Math.round(confidence)}%`, 50, 50);
-
-        if (isCurrentlyTraining) {
-          ctx.fillText(`Training: ${countdownRef.current}s`, canvasWidth - 200, 90);
-          ctx.fillText(`Samples: ${confidenceValues.length}`, 50, 90);
-        }
-
-        ctx.restore();
-      } catch (err) {
-        console.log("Error in pose detection:", err);
       }
+    } catch (err) {
+      console.error("Pose detection error:", err);
+    } finally {
+      isDetecting = false;
     }
   };
 
@@ -446,57 +505,75 @@ function Yoga() {
   };
 
   const instructionSteps =
-    poseInstructions[currentPose]?.filter((step) => !step.startsWith("Source")) ??
-    [];
+    poseInstructions[currentPose]
+      ?.filter((step) => !step.startsWith("Source"))
+      .slice(0, 2) ?? [];
+
+  const confidenceColor =
+    currentConfidence >= 80
+      ? "text-green-600"
+      : currentConfidence >= 50
+      ? "text-amber-600"
+      : "text-gray-500";
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
-      <header className="shrink-0 flex items-center justify-between px-4 py-2 border-b border-gray-200 bg-white gap-4">
-        <div className="min-w-0">
-          <h1 className="text-base font-bold text-gray-900 truncate">
-            Yoga Pose AI Trainer
+    <div className="h-screen flex flex-col bg-slate-100 overflow-hidden">
+      <header className="shrink-0 flex items-center justify-between px-5 py-2.5 bg-white border-b border-slate-200 shadow-sm">
+        <div>
+          <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+            Yoga Pose AI
           </h1>
-          <p className="text-[11px] text-gray-500 truncate">
+          <p className="text-xs text-slate-500">
             {modelsReady
-              ? "Select a pose, follow the steps, match the reference — skeleton turns green when correct"
-              : "Loading AI models..."}
+              ? personDetected
+                ? "Tracking active"
+                : "Step into frame"
+              : "Loading models…"}
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-5">
           {showSequenceProgress && (
-            <div className="hidden sm:flex items-center gap-1">
+            <div className="hidden md:flex items-center gap-1">
               {poseList.map((pose) => (
                 <div
                   key={pose}
-                  className={`w-2 h-2 rounded-full ${
+                  className={`w-2 h-2 rounded-full transition-colors ${
                     pose === currentPose
                       ? "bg-blue-500"
                       : completedPoses.includes(pose)
                       ? "bg-green-500"
-                      : "bg-gray-300"
+                      : "bg-slate-300"
                   }`}
                   title={pose}
                 />
               ))}
             </div>
           )}
-          <div className="text-right text-xs">
-            <div className="font-semibold text-gray-900">{currentConfidence}%</div>
-            <div className="text-gray-500">confidence</div>
+          <div className="text-right">
+            <div className={`text-2xl font-bold tabular-nums ${confidenceColor}`}>
+              {currentConfidence}%
+            </div>
+            <div className="text-[10px] uppercase tracking-wide text-slate-400">
+              confidence
+            </div>
           </div>
-          <div className="text-right text-xs">
-            <div className="font-semibold text-gray-900">{poseTime.toFixed(1)}s</div>
-            <div className="text-gray-500">hold time</div>
+          <div className="text-right">
+            <div className="text-lg font-semibold tabular-nums text-slate-800">
+              {poseTime.toFixed(1)}s
+            </div>
+            <div className="text-[10px] uppercase tracking-wide text-slate-400">
+              hold
+            </div>
           </div>
         </div>
       </header>
 
       <div className="flex-1 grid grid-cols-12 gap-3 p-3 min-h-0">
-        {/* Left: full pose list */}
-        <div className="col-span-2 flex flex-col min-h-0">
-          <h2 className="text-[10px] font-semibold text-gray-500 uppercase mb-1.5 shrink-0">
-            All Poses
+        {/* Pose list */}
+        <div className="col-span-2 flex flex-col min-h-0 bg-white rounded-xl border border-slate-200 shadow-sm p-2">
+          <h2 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-1">
+            Poses
           </h2>
           <DropDown
             poseList={poseList}
@@ -506,129 +583,115 @@ function Yoga() {
           />
         </div>
 
-        {/* Center: reference + instructions */}
-        <div className="col-span-3 flex flex-col gap-2 min-h-0">
-          <div className="shrink-0 bg-white rounded-lg border border-gray-200 p-2">
-            <div className="flex items-center justify-between mb-1">
-              <h2 className="text-[10px] font-semibold text-gray-500 uppercase">
-                {currentPose} Reference
-              </h2>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-6 text-[10px] px-2"
-                onClick={isSpeaking ? stopSpeech : speakInstructions}
-              >
-                {isSpeaking ? (
-                  <>
-                    <VolumeOff className="w-3 h-3 mr-0.5" /> Stop
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="w-3 h-3 mr-0.5" /> Listen
-                  </>
-                )}
-              </Button>
-            </div>
-            <div className="h-28 flex items-center justify-center bg-gray-100 rounded-md">
-              <img
-                src={poseImages[currentPose]}
-                alt={currentPose}
-                className="max-h-full max-w-full object-contain p-1"
-              />
-            </div>
+        {/* Reference + brief steps */}
+        <div className="col-span-2 flex flex-col min-h-0 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between px-3 pt-2 pb-1">
+            <span className="text-xs font-semibold text-slate-700">{currentPose}</span>
+            <button
+              type="button"
+              onClick={isSpeaking ? stopSpeech : speakInstructions}
+              className="text-slate-500 hover:text-blue-600 transition-colors"
+            >
+              {isSpeaking ? <VolumeOff className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
           </div>
-
-          <div className="flex-1 flex flex-col min-h-0 bg-white rounded-lg border border-gray-200 p-2">
-            <h2 className="text-[10px] font-semibold text-gray-500 uppercase mb-1 shrink-0">
-              How to do {currentPose}
-            </h2>
-            <ol className="flex-1 overflow-y-auto space-y-1 min-h-0">
-              {instructionSteps.map((step, index) => (
-                <li key={index} className="flex gap-1.5 text-[11px] text-gray-700 leading-snug">
-                  <span className="shrink-0 w-4 h-4 rounded-full bg-blue-100 text-blue-700 text-[10px] font-semibold flex items-center justify-center">
-                    {index + 1}
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
+          <div className="flex-1 flex items-center justify-center bg-slate-50 mx-2 mb-2 rounded-lg min-h-0">
+            <img
+              src={poseImages[currentPose]}
+              alt={currentPose}
+              className="max-h-full max-w-full object-contain p-2"
+            />
           </div>
-
-          <div className="shrink-0 space-y-1">
-            {tutorials.slice(0, 2).map((tip, i) => (
-              <div key={i} className="flex items-start gap-1.5 text-[10px] text-gray-500">
-                <Sparkles className="w-3 h-3 shrink-0 text-amber-500 mt-0.5" />
-                <span>{tip}</span>
-              </div>
+          <div className="px-3 pb-3 space-y-1.5 border-t border-slate-100 pt-2">
+            {instructionSteps.map((step, i) => (
+              <p key={i} className="text-[11px] text-slate-600 leading-snug line-clamp-2">
+                <span className="font-semibold text-blue-600 mr-1">{i + 1}.</span>
+                {step}
+              </p>
             ))}
           </div>
         </div>
 
-        {/* Right: live webcam */}
-        <div className="col-span-7 flex flex-col min-h-0">
-          <div className="relative flex-1 bg-gray-900 rounded-lg overflow-hidden border border-gray-200 min-h-0">
-            <Webcam
-              width="100%"
-              height="100%"
-              id="webcam"
-              ref={webcamRef}
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-              }}
-              mirrored={true}
-            />
-            <canvas
-              ref={canvasRef}
-              id="my-canvas"
-              width="640"
-              height="480"
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                zIndex: 1,
-              }}
-            />
-
-            <div className="absolute top-2 left-2 bg-black/60 text-white text-xs font-medium px-2 py-1 rounded z-10">
-              {currentPose}
+        {/* Live video — largest panel */}
+        <div className="col-span-8 flex flex-col min-h-0">
+          <div className="relative flex-1 rounded-xl overflow-hidden border border-slate-200 shadow-md bg-black min-h-0">
+            {/* Mirror wrapper: both video + canvas flip together — no ghost/double skeleton */}
+            <div className="absolute inset-0 scale-x-[-1]">
+              <Webcam
+                ref={webcamRef}
+                id="webcam"
+                mirrored={false}
+                audio={false}
+                videoConstraints={{
+                  facingMode: "user",
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
+                }}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              <canvas
+                ref={canvasRef}
+                id="my-canvas"
+                className="absolute inset-0 w-full h-full pointer-events-none"
+              />
             </div>
-            <div className="absolute top-2 right-2 bg-black/60 text-white text-xs font-medium px-2 py-1 rounded z-10">
-              {currentConfidence}%
+
+            {/* Overlays — outside mirror wrapper so text reads normally */}
+            <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
+              <span className="bg-black/50 backdrop-blur-sm text-white text-xs font-medium px-2.5 py-1 rounded-full">
+                {currentPose}
+              </span>
+              {!personDetected && modelsReady && (
+                <span className="bg-amber-500/90 text-white text-xs px-2.5 py-1 rounded-full">
+                  No body detected
+                </span>
+              )}
+            </div>
+
+            {/* Confidence bar */}
+            <div className="absolute top-3 right-3 z-10 w-36">
+              <div className="bg-black/50 backdrop-blur-sm rounded-full h-2 overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-300 rounded-full ${
+                    currentConfidence >= 80
+                      ? "bg-green-400"
+                      : currentConfidence >= 50
+                      ? "bg-amber-400"
+                      : "bg-slate-400"
+                  }`}
+                  style={{ width: `${Math.min(currentConfidence, 100)}%` }}
+                />
+              </div>
+              <p className="text-white text-[10px] text-right mt-1 font-medium">
+                {currentConfidence}% match
+              </p>
             </div>
 
             {!modelsReady && (
-              <div className="absolute inset-0 bg-gray-900/80 flex items-center justify-center z-10">
-                <p className="text-white text-sm">Loading pose detection...</p>
+              <div className="absolute inset-0 bg-slate-900/80 flex items-center justify-center z-20">
+                <div className="text-center">
+                  <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin mx-auto mb-2" />
+                  <p className="text-white text-sm">Loading AI models…</p>
+                </div>
               </div>
             )}
 
             {isTraining && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-xs font-medium px-3 py-1 rounded-full z-10">
-                Training: {countdown}s
+              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-blue-600/90 backdrop-blur text-white text-sm font-medium px-4 py-1.5 rounded-full z-10">
+                Training · {countdown}s left
               </div>
             )}
             {!isTraining && isAutoProgressPending && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-green-600 text-white text-xs font-medium px-3 py-1 rounded-full z-10">
-                Next pose in 3s...
+              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-green-600/90 backdrop-blur text-white text-sm font-medium px-4 py-1.5 rounded-full z-10">
+                Next pose in 3s…
               </div>
             )}
 
             {completedPoses.length === poseList.length && (
-              <div className="absolute inset-0 bg-white/90 flex items-center justify-center z-20">
+              <div className="absolute inset-0 bg-white/95 flex items-center justify-center z-20">
                 <div className="text-center">
-                  <h2 className="text-lg font-bold text-gray-900 mb-2">
-                    All poses complete!
-                  </h2>
-                  <Button size="sm" onClick={resetSession}>
-                    Start Over
-                  </Button>
+                  <h2 className="text-xl font-bold text-slate-900 mb-3">All done!</h2>
+                  <Button onClick={resetSession}>Start over</Button>
                 </div>
               </div>
             )}
@@ -636,27 +699,24 @@ function Yoga() {
         </div>
       </div>
 
-      <footer className="shrink-0 px-4 py-2 border-t border-gray-200 bg-white flex items-center justify-between gap-3">
-        <div className="flex items-center gap-4 text-xs text-gray-600">
-          <div className="flex items-center gap-1">
-            <Camera className="w-3.5 h-3.5 text-blue-500" />
-            <span>Allow camera access</span>
-          </div>
-          <div className="flex items-center gap-1">
+      <footer className="shrink-0 px-5 py-2.5 bg-white border-t border-slate-200 flex items-center justify-between">
+        <div className="flex items-center gap-5 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5">
             <Target className="w-3.5 h-3.5 text-green-500" />
-            <span>Green skeleton = correct</span>
-          </div>
-          {isTraining ? (
+            Green skeleton = correct pose
+          </span>
+          {isTraining && (
             <span className="text-blue-600 font-medium">Samples: {samples}</span>
-          ) : countdown === 0 && score > 0 ? (
-            <span className="font-medium">
-              Score: {score}/10 · {predictedIQ}
+          )}
+          {!isTraining && countdown === 0 && Number(score) > 0 && (
+            <span className="font-medium text-slate-700">
+              Score {score}/10
             </span>
-          ) : null}
+          )}
         </div>
 
         <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-gray-600 mr-2">
+          <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
             <input
               type="checkbox"
               checked={autoProgress}
@@ -668,7 +728,7 @@ function Yoga() {
                   setIsAutoProgressPending(false);
                 }
               }}
-              className="accent-blue-500"
+              className="accent-blue-600 rounded"
             />
             Auto-next
           </label>
@@ -676,17 +736,18 @@ function Yoga() {
             size="sm"
             onClick={startTraining}
             disabled={isTraining || !modelsReady}
-            className="bg-blue-600 hover:bg-blue-700 text-xs"
+            className="bg-blue-600 hover:bg-blue-700 shadow-sm"
           >
-            {isTraining ? "Training..." : "Start Training"}
+            {isTraining ? "Training…" : "Start Training"}
           </Button>
           {!isTraining && countdown === 0 && (
             <Button
               size="sm"
+              variant="outline"
               onClick={moveToNextPose}
-              className="bg-green-600 hover:bg-green-700 text-xs"
+              className="border-green-300 text-green-700 hover:bg-green-50"
             >
-              {isAutoProgressPending ? "Skip Wait" : "Next Pose"}
+              {isAutoProgressPending ? "Skip" : "Next Pose"}
             </Button>
           )}
         </div>

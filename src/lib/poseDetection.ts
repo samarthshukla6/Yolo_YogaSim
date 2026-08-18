@@ -34,6 +34,11 @@ export async function initTensorFlowBackend(): Promise<void> {
     await tf.setBackend("webgl");
   }
 
+  // Prefer WebGL for consistent pose inference across browsers
+  if (tf.getBackend() === "webgpu") {
+    await tf.setBackend("webgl");
+  }
+
   backendInitialized = true;
 }
 
@@ -116,14 +121,16 @@ export async function classifyPose(
   classifier: tf.LayersModel,
   landmarks: number[][],
   poseName: string
-): Promise<number> {
+): Promise<{ confidence: number; detected: boolean }> {
   const input = landmarksToEmbedding(landmarks);
   const prediction = classifier.predict(input) as tf.Tensor;
   const data = await prediction.data();
-  const confidence = data[POSE_CLASS_NO[poseName]] * 100;
+  const classIndex = POSE_CLASS_NO[poseName];
+  const raw = classIndex !== undefined ? data[classIndex] : 0;
+  const confidence = Number.isFinite(raw) ? raw * 100 : 0;
 
   tf.dispose([input, prediction]);
-  return confidence;
+  return { confidence, detected: confidence > 0 };
 }
 
 export async function disposePoseModels(
