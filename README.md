@@ -2,6 +2,8 @@
 
 An AI-powered yoga training app that runs entirely in the browser. It uses your webcam to detect body keypoints in real time, overlays a live skeleton tracker on your video feed, and scores how closely you match each target yoga pose.
 
+**Live demo:** [https://yolo-yoga-sim.vercel.app/](https://yolo-yoga-sim.vercel.app/)
+
 ![Yoga Pose AI — desktop dashboard with pose journey, instructions, and live camera feed](https://github.com/user-attachments/assets/4af03b83-97e4-46c4-80ef-35bb968ee053)
 
 ---
@@ -169,13 +171,19 @@ src/
 
 ## Getting Started
 
-### Prerequisites
+### Try it live
+
+Open **[yolo-yoga-sim.vercel.app](https://yolo-yoga-sim.vercel.app/)** in Chrome, Edge, or Safari. Allow camera access when prompted and wait for the AI models to load (requires internet on first visit).
+
+### Run locally
+
+#### Prerequisites
 
 - **Node.js** 18+ and npm
 - A modern browser with **WebGL** support (Chrome, Edge, Firefox, Safari)
 - A **webcam** and permission to use it
 
-### Install & run
+#### Install & run
 
 ```sh
 git clone https://github.com/samarthshukla6/Yolo_YogaSim.git
@@ -186,12 +194,16 @@ npm run dev
 
 Open [http://localhost:8080](http://localhost:8080) and allow camera access when prompted.
 
-### Production build
+#### Production build
 
 ```sh
 npm run build    # Output to dist/
 npm run preview  # Serve the production build locally
 ```
+
+### Deploy
+
+The app is a static SPA deployed on **Vercel**. Push to your connected repo or run `vercel --prod` with the built `dist/` folder. HTTPS is required for webcam access in production.
 
 ---
 
