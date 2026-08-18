@@ -1,33 +1,29 @@
-import React from 'react';
-import { poseImages } from '../../utils/pose_images';
-// import './DropDown.css';
+import React from "react";
+import { poseImages } from "../../utils/pose_images";
 
-export default function PoseSelector({ poseList, currentPose, setCurrentPose }) {
-  const handleSelectPose = (pose) => {
-    setCurrentPose(pose);
-  };
-
+export default function DropDown({ poseList, currentPose, setCurrentPose }) {
   return (
-    <div className="flex gap-4 overflow-x-auto px-2 rounded-lg items-center py-2">
+    <div className="grid grid-cols-2 gap-1.5">
       {poseList.map((pose) => (
-        <div
+        <button
           key={pose}
-          onClick={() => handleSelectPose(pose)}
-          className={`cursor-pointer flex flex-col items-center gap-2 p-3 rounded-lg transition-all duration-200 ${currentPose === pose
-              ? 'bg-gray-100 text-black shadow-md'
-              : 'bg-white text-gray-700 hover:bg-gray-100 hover:text-gray-900 border border-gray-200 shadow-sm'
-            }`}
+          type="button"
+          onClick={() => setCurrentPose(pose)}
+          className={`flex flex-col items-center gap-1 p-2 rounded-lg border transition-all ${
+            currentPose === pose
+              ? "border-blue-500 bg-blue-50 ring-1 ring-blue-200"
+              : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
+          }`}
         >
-          <div className="w-20 h-20 flex items-center justify-center rounded-full border-2 border-gray-200 bg-white">
-            <img
-              src={poseImages[pose]}
-              alt={pose}
-              style={{ width: '150px', height: '100px' }}
-              className="object-contain"
-            />
-          </div>
-          <p className="text-sm font-medium">{pose}</p>
-        </div>
+          <img
+            src={poseImages[pose]}
+            alt={pose}
+            className="h-10 w-14 object-contain"
+          />
+          <span className="text-[11px] font-medium text-gray-700 leading-none">
+            {pose}
+          </span>
+        </button>
       ))}
     </div>
   );

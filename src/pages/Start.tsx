@@ -7,13 +7,14 @@ import {
   disposePoseModels,
 } from "@/lib/poseDetection";
 import { count } from "../utils/music";
-import Instructions from "../components/Instrctions/Instructions";
 import "./Yoga.css";
 import DropDown from "../components/DropDown/DropDown";
 import { poseImages } from "../utils/pose_images";
+import { poseInstructions, tutorials } from "../utils/data";
 import { POINTS, keypointConnections } from "../utils/data";
 import { drawPoint, drawSegment } from "../utils/helper";
 import { Button } from "@/components/ui/button";
+import { Volume2, VolumeOff, Camera, Sparkles, Target } from "lucide-react";
 
 // Change skeleton color to be visible on white background
 let skeletonColor = "rgb(30,30,30)";
@@ -63,6 +64,30 @@ function Yoga() {
   const [showSequenceProgress, setShowSequenceProgress] = useState(false);
   const [completedPoses, setCompletedPoses] = useState([]);
   const [isAutoProgressPending, setIsAutoProgressPending] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const speakInstructions = () => {
+    const steps = poseInstructions[currentPose]?.filter(
+      (step) => !step.startsWith("Source")
+    );
+    if (!steps?.length) return;
+
+    window.speechSynthesis.cancel();
+    const speech = new SpeechSynthesisUtterance(steps.join(". "));
+    speech.lang = "en-US";
+    speech.onend = () => setIsSpeaking(false);
+    window.speechSynthesis.speak(speech);
+    setIsSpeaking(true);
+  };
+
+  const stopSpeech = () => {
+    window.speechSynthesis.cancel();
+    setIsSpeaking(false);
+  };
+
+  useEffect(() => {
+    return () => window.speechSynthesis.cancel();
+  }, []);
 
   useEffect(() => {
     const timeDiff = (currentTime - startingTime) / 1000;
@@ -412,520 +437,219 @@ function Yoga() {
 
   if (isStartPose) {
     return (
-      <div className="yoga-container p-6 bg-gray-50 min-h-screen">
-        <div className="max-w-7xl mx-auto">
-          {/* Page header */}
-          <div className="text-center mb-3">
-            <h1 className="text-3xl font-bold text-gray-800 mb-2">
-              Training: {currentPose} Pose
+      <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
+        <header className="shrink-0 flex items-center justify-between px-4 py-2 border-b border-gray-200 bg-white">
+          <div>
+            <h1 className="text-lg font-bold text-gray-900">
+              Training: {currentPose}
             </h1>
-            <p className="text-gray-600">
-              Follow the reference image and maintain the correct posture
+            <p className="text-xs text-gray-500">
+              Skeleton turns green when your pose is correct
             </p>
           </div>
-
-          {/* Pose sequence progress */}
           {showSequenceProgress && (
-            <div className="flex justify-center mb-6">
-              <div className="bg-white rounded-full px-4 py-2 shadow-md">
-                <div className="flex items-center space-x-2">
-                  {poseList.map((pose, index) => (
-                    <div
-                      key={pose}
-                      className={`w-3 h-3 rounded-full ${
-                        pose === currentPose
-                          ? "bg-blue-500 ring-2 ring-blue-300 ring-opacity-50"
-                          : completedPoses.includes(pose)
-                          ? "bg-green-500"
-                          : "bg-gray-300"
-                      }`}
-                      title={pose}
-                    />
-                  ))}
-                  <span className="text-gray-600 text-sm ml-2">
-                    {poseList.indexOf(currentPose) + 1}/{poseList.length}
-                  </span>
-                </div>
-              </div>
+            <div className="flex items-center gap-1.5">
+              {poseList.map((pose) => (
+                <div
+                  key={pose}
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    pose === currentPose
+                      ? "bg-blue-500"
+                      : completedPoses.includes(pose)
+                      ? "bg-green-500"
+                      : "bg-gray-300"
+                  }`}
+                  title={pose}
+                />
+              ))}
+              <span className="text-xs text-gray-500 ml-1">
+                {poseList.indexOf(currentPose) + 1}/{poseList.length}
+              </span>
             </div>
           )}
+        </header>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left sidebar for stats */}
-            <div className="lg:col-span-1">
-              {/* Performance metrics */}
-              <div className="bg-white rounded-lg p-4 mb-6 shadow-md border border-gray-200">
-                <h3 className="text-xl font-bold text-gray-800 mb-4 border-b border-gray-200 pb-2">
-                  Performance
-                </h3>
-                <div className="text-gray-700">
-                  <div className="flex justify-between mb-2">
-                    <span>Pose Time:</span>
-                    <span className="font-semibold">
-                      {poseTime.toFixed(1)} s
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Best Time:</span>
-                    <span className="font-semibold">
-                      {bestPerform.toFixed(1)} s
-                    </span>
-                  </div>
+        <div className="flex-1 grid grid-cols-12 gap-3 p-3 min-h-0">
+          <div className="col-span-3 flex flex-col gap-2 min-h-0">
+            <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm">
+              <h3 className="text-xs font-semibold text-gray-500 uppercase mb-2">
+                Performance
+              </h3>
+              <div className="text-sm text-gray-700 space-y-1">
+                <div className="flex justify-between">
+                  <span>Pose Time</span>
+                  <span className="font-semibold">{poseTime.toFixed(1)}s</span>
                 </div>
-              </div>
-
-              {/* Reference pose image */}
-              <div className="bg-white rounded-lg p-4 mb-6 shadow-md border border-gray-200">
-                <h3 className="text-xl font-bold text-gray-800 mb-4 border-b border-gray-200 pb-2">
-                  Reference Pose
-                </h3>
-                <div className="flex justify-center bg-gray-100 p-4 rounded-lg">
-                  <img
-                    src={poseImages[currentPose]}
-                    alt={`${currentPose} pose`}
-                    className="max-h-60 object-contain"
-                  />
+                <div className="flex justify-between">
+                  <span>Best Time</span>
+                  <span className="font-semibold">{bestPerform.toFixed(1)}s</span>
                 </div>
-              </div>
-
-              {/* Training data */}
-              <div className="bg-white rounded-lg p-4 shadow-md border border-gray-200">
-                <h3 className="text-xl font-bold text-gray-800 mb-4 border-b border-gray-200 pb-2">
-                  {isTraining ? "Training in Progress" : "Training Results"}
-                </h3>
-
-                {isTraining && (
-                  <div className="text-gray-700">
-                    <div className="flex justify-between mb-2">
-                      <span>Time Left:</span>
-                      <span className="font-semibold">{countdown}s</span>
-                    </div>
-                    <div className="flex justify-between mb-2">
-                      <span>Confidence:</span>
-                      <span className="font-semibold">
-                        {currentConfidence}%
-                      </span>
-                    </div>
-                    <div className="flex justify-between mb-2">
-                      <span>Samples:</span>
-                      <span className="font-semibold">{samples}</span>
-                    </div>
-
-                    {/* Progress bar */}
-                    <div className="mt-3 relative pt-1">
-                      <div className="overflow-hidden h-2 text-xs flex rounded bg-gray-200">
-                        <div
-                          style={{ width: `${((10 - countdown) / 10) * 100}%` }}
-                          className="shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center bg-blue-500"
-                        ></div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {!isTraining && countdown === 0 && (
-                  <div className="text-gray-700">
-                    <div className="flex justify-between mb-2">
-                      <span>Your Score:</span>
-                      <span className="font-semibold">{score}/10</span>
-                    </div>
-                    <div className="flex justify-between mb-2">
-                      <span>Predicted IQ:</span>
-                      <span className="font-semibold">{predictedIQ}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Based on:</span>
-                      <span className="font-semibold">{samples} samples</span>
-                    </div>
-
-                    {/* Auto-progress indicator */}
-                    {autoProgress && isAutoProgressPending && (
-                      <div className="mt-4 text-center">
-                        <div className="flex justify-center">
-                          <svg
-                            className="animate-spin h-5 w-5 mr-2 text-green-500"
-                            xmlns="http://www.w3.org/2000/svg"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                          >
-                            <circle
-                              className="opacity-25"
-                              cx="12"
-                              cy="12"
-                              r="10"
-                              stroke="currentColor"
-                              strokeWidth="4"
-                            ></circle>
-                            <path
-                              className="opacity-75"
-                              fill="currentColor"
-                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                            ></path>
-                          </svg>
-                          <p className="text-gray-600 text-sm">
-                            Moving to next pose in 3 seconds...
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {!isTraining && countdown !== 0 && (
-                  <div className="text-gray-600 italic text-center p-3 bg-gray-100 rounded-lg">
-                    Start training to see your results
-                  </div>
-                )}
-              </div>
-
-              {/* Auto-progress toggle */}
-              <div className="mt-6 bg-white rounded-lg p-4 shadow-md border border-gray-200">
-                <div className="flex items-center justify-between">
-                  <span className="text-gray-700 font-medium">
-                    Auto-progress through poses
-                  </span>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="sr-only peer"
-                      checked={autoProgress}
-                      onChange={() => {
-                        setAutoProgress(!autoProgress);
-                        if (autoProgress) {
-                          // If turning off auto-progress, cancel any pending auto-progress
-                          if (nextPoseTimeout) {
-                            clearTimeout(nextPoseTimeout);
-                            nextPoseTimeout = null;
-                          }
-                          setIsAutoProgressPending(false);
-                        }
-                      }}
-                    />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                  </label>
+                <div className="flex justify-between">
+                  <span>Confidence</span>
+                  <span className="font-semibold">{currentConfidence}%</span>
                 </div>
               </div>
             </div>
 
-            {/* Right - webcam and controls */}
-            <div className="lg:col-span-2">
-              {/* Webcam container with properly aligned canvas */}
-              <div className="relative w-full h-[480px] mb-6 bg-gray-100 rounded-lg overflow-hidden shadow-md border border-gray-200">
-                <Webcam
-                  width="100%"
-                  height="100%"
-                  id="webcam"
-                  ref={webcamRef}
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                  }}
-                  mirrored={true}
+            <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm flex-1 min-h-0 flex flex-col">
+              <h3 className="text-xs font-semibold text-gray-500 uppercase mb-2">
+                Reference
+              </h3>
+              <div className="flex-1 flex items-center justify-center bg-gray-100 rounded-md min-h-0">
+                <img
+                  src={poseImages[currentPose]}
+                  alt={currentPose}
+                  className="max-h-full max-w-full object-contain p-2"
                 />
-                <canvas
-                  ref={canvasRef}
-                  id="my-canvas"
-                  width="640"
-                  height="480"
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    width: "100%",
-                    height: "100%",
-                    zIndex: 1,
-                  }}
-                />
-
-                {/* Current pose indicator overlay */}
-                <div className="absolute top-4 left-4 bg-white bg-opacity-80 px-3 py-2 rounded-lg z-10 shadow-sm">
-                  <span className="text-gray-800 font-bold">{currentPose}</span>
-                </div>
-
-                {/* Confidence indicator overlay */}
-                <div className="absolute top-4 right-4 bg-white bg-opacity-80 px-3 py-2 rounded-lg z-10 shadow-sm">
-                  <span className="text-gray-800 font-bold">
-                    Confidence: {currentConfidence}%
-                  </span>
-                </div>
-
-                {/* Training indicator */}
-                {isTraining && (
-                  <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-blue-500 px-4 py-2 rounded-lg z-10 flex items-center shadow-sm">
-                    <svg
-                      className="animate-spin -ml-1 mr-2 h-5 w-5 text-white"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      ></circle>
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      ></path>
-                    </svg>
-                    <span className="text-white font-semibold">
-                      Training: {countdown}s
-                    </span>
-                  </div>
-                )}
-
-                {/* Auto-progress countdown overlay */}
-                {!isTraining && isAutoProgressPending && (
-                  <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-green-500 px-4 py-2 rounded-lg z-10 flex items-center shadow-sm">
-                    <svg
-                      className="animate-spin h-5 w-5 mr-2 text-white"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      ></circle>
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      ></path>
-                    </svg>
-                    <span className="text-white font-semibold">
-                      Moving to next pose in 3 seconds...
-                    </span>
-                  </div>
-                )}
-
-                {/* Completed session message */}
-                {completedPoses.length === poseList.length && (
-                  <div className="absolute inset-0 bg-white bg-opacity-90 flex items-center justify-center z-20">
-                    <div className="bg-gradient-to-r from-green-500 to-blue-500 rounded-lg p-6 max-w-md text-center shadow-lg">
-                      <h2 className="text-2xl font-bold text-white mb-3">
-                        Great Job!
-                      </h2>
-                      <p className="text-white mb-4">
-                        You've completed all poses in the sequence!
-                      </p>
-                      <button
-                        onClick={stopPose}
-                        className="bg-white text-blue-500 font-bold py-2 px-4 rounded-lg hover:bg-gray-100 shadow-sm"
-                      >
-                        Finish Session
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
+            </div>
 
-              {/* Action buttons */}
-              <div className="flex justify-center space-x-4 mb-6">
-                <button
-                  onClick={stopPose}
-                  className="bg-red-500 hover:bg-red-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors flex items-center shadow-sm"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-5 w-5 mr-2"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M10 19l-7-7m0 0l7-7m-7 7h18"
+            <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm">
+              <h3 className="text-xs font-semibold text-gray-500 uppercase mb-2">
+                {isTraining ? "Training" : "Results"}
+              </h3>
+              {isTraining ? (
+                <div className="text-sm text-gray-700 space-y-1">
+                  <div className="flex justify-between">
+                    <span>Time Left</span>
+                    <span className="font-semibold">{countdown}s</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Samples</span>
+                    <span className="font-semibold">{samples}</span>
+                  </div>
+                  <div className="h-1.5 bg-gray-200 rounded-full mt-1 overflow-hidden">
+                    <div
+                      className="h-full bg-blue-500 transition-all"
+                      style={{ width: `${((10 - countdown) / 10) * 100}%` }}
                     />
-                  </svg>
-                  Back to Selection
-                </button>
-                <button
-                  onClick={startTraining}
-                  className={`text-white font-semibold py-3 px-6 rounded-lg transition-colors flex items-center shadow-sm ${
-                    isTraining
-                      ? "bg-blue-400 opacity-75 cursor-not-allowed"
-                      : "bg-blue-500 hover:bg-blue-600"
-                  }`}
-                  disabled={isTraining}
+                  </div>
+                </div>
+              ) : countdown === 0 ? (
+                <div className="text-sm text-gray-700 space-y-1">
+                  <div className="flex justify-between">
+                    <span>Score</span>
+                    <span className="font-semibold">{score}/10</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>IQ Range</span>
+                    <span className="font-semibold text-xs">{predictedIQ}</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-500 italic">
+                  Start training to measure your score
+                </p>
+              )}
+              <label className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100">
+                <span className="text-xs text-gray-600">Auto-progress</span>
+                <input
+                  type="checkbox"
+                  checked={autoProgress}
+                  onChange={() => {
+                    setAutoProgress(!autoProgress);
+                    if (autoProgress && nextPoseTimeout) {
+                      clearTimeout(nextPoseTimeout);
+                      nextPoseTimeout = null;
+                      setIsAutoProgressPending(false);
+                    }
+                  }}
+                  className="accent-blue-500"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="col-span-9 flex flex-col min-h-0">
+            <div className="relative flex-1 bg-gray-100 rounded-lg overflow-hidden border border-gray-200 min-h-0">
+              <Webcam
+                width="100%"
+                height="100%"
+                id="webcam"
+                ref={webcamRef}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                }}
+                mirrored={true}
+              />
+              <canvas
+                ref={canvasRef}
+                id="my-canvas"
+                width="640"
+                height="480"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  zIndex: 1,
+                }}
+              />
+
+              {isTraining && (
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-sm font-medium px-3 py-1.5 rounded-full z-10">
+                  Training: {countdown}s
+                </div>
+              )}
+              {!isTraining && isAutoProgressPending && (
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-green-600 text-white text-sm font-medium px-3 py-1.5 rounded-full z-10">
+                  Next pose in 3s...
+                </div>
+              )}
+
+              {completedPoses.length === poseList.length && (
+                <div className="absolute inset-0 bg-white/90 flex items-center justify-center z-20">
+                  <div className="text-center">
+                    <h2 className="text-xl font-bold text-gray-900 mb-2">
+                      Session Complete!
+                    </h2>
+                    <Button onClick={stopPose}>Finish</Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="shrink-0 flex justify-center gap-2 mt-3">
+              <Button variant="outline" onClick={stopPose} className="text-sm">
+                Back
+              </Button>
+              <Button
+                onClick={startTraining}
+                disabled={isTraining}
+                className="text-sm bg-blue-600 hover:bg-blue-700"
+              >
+                {isTraining ? "Training..." : "Start Training"}
+              </Button>
+              {!isTraining && countdown === 0 && (
+                <Button
+                  onClick={moveToNextPose}
+                  className="text-sm bg-green-600 hover:bg-green-700"
                 >
-                  {isTraining ? (
-                    <>
-                      <svg
-                        className="animate-spin -ml-1 mr-2 h-5 w-5 text-white"
-                        xmlns="http://www.w3.org/2000/svg"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                      >
-                        <circle
-                          className="opacity-25"
-                          cx="12"
-                          cy="12"
-                          r="10"
-                          stroke="currentColor"
-                          strokeWidth="4"
-                        ></circle>
-                        <path
-                          className="opacity-75"
-                          fill="currentColor"
-                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                        ></path>
-                      </svg>
-                      Training...
-                    </>
-                  ) : (
-                    <>
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        className="h-5 w-5 mr-2"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"
-                        />
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                        />
-                      </svg>
-                      Start Training
-                    </>
-                  )}
-                </button>
-
-                {!isTraining && countdown === 0 && (
-                  <button
-                    onClick={moveToNextPose}
-                    className="bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors flex items-center shadow-sm"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="h-5 w-5 mr-2"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M13 5l7 7-7 7M5 5l7 7-7 7"
-                      />
-                    </svg>
-                    {isAutoProgressPending ? "Skip Wait" : "Next Pose"}
-                  </button>
-                )}
-              </div>
-
-              {/* Tips section */}
-              <div className="bg-white rounded-lg p-4 shadow-md border border-gray-200">
-                <h3 className="text-xl font-bold text-gray-800 mb-4 border-b border-gray-200 pb-2">
-                  Training Tips
-                </h3>
-                <ul className="text-gray-600 space-y-2 pl-1">
-                  <li className="flex items-start">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="h-5 w-5 text-green-500 mr-2 mt-0.5"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M5 13l4 4L19 7"
-                      />
-                    </svg>
-                    Stand in a well-lit area to improve pose detection accuracy
-                  </li>
-                  <li className="flex items-start">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="h-5 w-5 text-green-500 mr-2 mt-0.5"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M5 13l4 4L19 7"
-                      />
-                    </svg>
-                    The skeleton turns green when your pose is detected
-                    correctly
-                  </li>
-                  <li className="flex items-start">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="h-5 w-5 text-green-500 mr-2 mt-0.5"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M5 13l4 4L19 7"
-                      />
-                    </svg>
-                    Training mode monitors your pose for 10 seconds to calculate
-                    your score
-                  </li>
-                </ul>
-              </div>
+                  {isAutoProgressPending ? "Skip Wait" : "Next Pose"}
+                </Button>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Pose transition overlay */}
         {showPoseTransition && (
-          <div className="fixed inset-0 flex items-center justify-center z-50 bg-white bg-opacity-90">
-            <div className="bg-gradient-to-r from-blue-500 to-indigo-500 p-8 rounded-xl shadow-lg max-w-md text-center">
-              <h2 className="text-2xl font-bold text-white mb-4">
-                Moving to Next Pose
+          <div className="fixed inset-0 flex items-center justify-center z-50 bg-white/90">
+            <div className="bg-white border border-gray-200 p-6 rounded-xl shadow-lg text-center max-w-xs">
+              <h2 className="text-lg font-bold text-gray-900 mb-3">
+                Next: {nextPoseName}
               </h2>
-              <div className="w-32 h-32 mx-auto mb-4 bg-white rounded-lg p-2 flex items-center justify-center">
-                <img
-                  src={poseImages[nextPoseName]}
-                  alt={nextPoseName}
-                  className="object-contain max-h-full"
-                />
+              <img
+                src={poseImages[nextPoseName]}
+                alt={nextPoseName}
+                className="h-24 mx-auto object-contain mb-3"
+              />
+              <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 font-bold text-xl flex items-center justify-center mx-auto">
+                {transitionCountdown}
               </div>
-              <p className="text-xl text-white font-semibold mb-2">
-                {nextPoseName} Pose
-              </p>
-              <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center mx-auto mt-4 mb-2">
-                <span className="text-2xl font-bold text-blue-500">
-                  {transitionCountdown}
-                </span>
-              </div>
-              <p className="text-sm text-gray-100">Get ready to begin...</p>
             </div>
           </div>
         )}
@@ -933,21 +657,110 @@ function Yoga() {
     );
   }
 
-  // Selection page (converted to white theme)
+  const instructionSteps =
+    poseInstructions[currentPose]?.filter((step) => !step.startsWith("Source")) ??
+    [];
+
   return (
-    <div className="yoga-container bg-white p-6">
-      <DropDown
-        poseList={poseList}
-        currentPose={currentPose}
-        setCurrentPose={setCurrentPose}
-      />
-      <Button
-        onClick={startYoga}
-        className="text-xl bg-blue-500 text-white font-semibold py-3 px-6 rounded-lg shadow-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 transition-all duration-300"
-      >
-        Start Pose
-      </Button>
-      <Instructions currentPose={currentPose} />
+    <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
+      <header className="shrink-0 px-5 py-3 border-b border-gray-200 bg-white">
+        <h1 className="text-xl font-bold text-gray-900">Yoga Pose AI Trainer</h1>
+        <p className="text-sm text-gray-500 mt-0.5">
+          Real-time pose feedback — select a pose, read the steps, then start with
+          your camera
+        </p>
+      </header>
+
+      <div className="flex-1 grid grid-cols-12 gap-4 p-4 min-h-0">
+        <div className="col-span-3 flex flex-col min-h-0">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase mb-2">
+            Choose Pose
+          </h2>
+          <DropDown
+            poseList={poseList}
+            currentPose={currentPose}
+            setCurrentPose={setCurrentPose}
+          />
+
+          <div className="mt-4 space-y-2">
+            <div className="flex items-start gap-2 text-xs text-gray-600">
+              <Camera className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-500" />
+              <span>Allow camera access when prompted</span>
+            </div>
+            <div className="flex items-start gap-2 text-xs text-gray-600">
+              <Target className="w-3.5 h-3.5 mt-0.5 shrink-0 text-green-500" />
+              <span>Skeleton turns green when pose is correct</span>
+            </div>
+            <div className="flex items-start gap-2 text-xs text-gray-600">
+              <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" />
+              <span>Training mode scores your form over 10 seconds</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="col-span-4 flex flex-col min-h-0">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-xs font-semibold text-gray-500 uppercase">
+              {currentPose} Preview
+            </h2>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              onClick={isSpeaking ? stopSpeech : speakInstructions}
+            >
+              {isSpeaking ? (
+                <>
+                  <VolumeOff className="w-3 h-3 mr-1" /> Stop
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3 h-3 mr-1" /> Listen
+                </>
+              )}
+            </Button>
+          </div>
+          <div className="flex-1 bg-white rounded-lg border border-gray-200 flex items-center justify-center min-h-0">
+            <img
+              src={poseImages[currentPose]}
+              alt={currentPose}
+              className="max-h-full max-w-full object-contain p-4"
+            />
+          </div>
+        </div>
+
+        <div className="col-span-5 flex flex-col min-h-0">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase mb-2">
+            How to do {currentPose}
+          </h2>
+          <div className="flex-1 bg-white rounded-lg border border-gray-200 p-3 min-h-0 overflow-y-auto">
+            <ol className="space-y-1.5">
+              {instructionSteps.map((step, index) => (
+                <li key={index} className="flex gap-2 text-xs text-gray-700">
+                  <span className="shrink-0 w-5 h-5 rounded-full bg-blue-100 text-blue-700 text-xs font-semibold flex items-center justify-center">
+                    {index + 1}
+                  </span>
+                  <span className="leading-snug">{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <footer className="shrink-0 px-5 py-3 border-t border-gray-200 bg-white flex items-center justify-between gap-4">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500 flex-1">
+          {tutorials.slice(0, 3).map((tip, i) => (
+            <span key={i}>{tip}</span>
+          ))}
+        </div>
+        <Button
+          onClick={startYoga}
+          className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white px-8"
+        >
+          Start Pose
+        </Button>
+      </footer>
     </div>
   );
 }
